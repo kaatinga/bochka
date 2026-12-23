@@ -59,8 +59,8 @@ func WithEnvVars(vars map[string]string) Option {
 	}
 }
 
-// WithCmd overrides the container command. When unset, each service uses its default
-// (for NATS: nats-server -js).
+// WithCmd overrides the container command. When unset, each service uses its default:
+// nats-server -js for NATS and the image's own command for PostgreSQL and Redis.
 func WithCmd(args ...string) Option {
 	return func(opt *options) {
 		opt.cmd = append([]string(nil), args...)

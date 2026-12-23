@@ -5,8 +5,6 @@ import (
 	"testing"
 
 	faststrconv "github.com/kaatinga/strconv"
-	"github.com/moby/moby/api/types/container"
-	"github.com/moby/moby/api/types/network"
 	"github.com/testcontainers/testcontainers-go"
 	"github.com/testcontainers/testcontainers-go/wait"
 )
@@ -29,62 +27,19 @@ type RedisService struct {
 
 // Start starts the Redis container and sets up connection details. Returns error on failure.
 func (r *RedisService) Start(ctx context.Context) error {
-	envVars := r.config.EnvVars
-	if envVars == nil {
-		envVars = make(map[string]string)
-	}
-
-	containerReq := testcontainers.ContainerRequest{
-		Image:        r.config.Image + ":" + r.config.Version,
-		ExposedPorts: []string{redisExposedPort.String()},
-		Env:          envVars,
-		WaitingFor: wait.ForAll(
+	var err error
+	r.Container, r.host, r.port, err = startContainer(ctx, containerSpec{
+		config:      r.config,
+		network:     r.network,
+		alias:       redisHostAlias,
+		exposedPort: redisExposedPort,
+		waitFor: wait.ForAll(
 			wait.ForLog("Ready to accept connections"),
 			wait.ForListeningPort(redisExposedPort.String()),
 		),
-		Networks: []string{r.network.Name},
-		NetworkAliases: map[string][]string{
-			r.network.Name: {redisHostAlias},
-		},
-		HostConfigModifier: func(hostConfig *container.HostConfig) {
-			hostConfig.PortBindings = network.PortMap{
-				redisExposedPort: {
-					{
-						HostIP:   AnyIP,
-						HostPort: r.config.HostPort,
-					},
-				},
-			}
-		},
-	}
+	})
 
-	var err error
-	r.Container, err = testcontainers.GenericContainer(
-		ctx,
-		testcontainers.GenericContainerRequest{
-			ContainerRequest: containerReq,
-			Started:          true,
-		})
-	if err != nil {
-		return err
-	}
-
-	r.host, err = r.Container.Host(ctx)
-	if err != nil {
-		return err
-	}
-
-	mappedPort, err := r.Container.MappedPort(ctx, redisPort)
-	if err != nil {
-		return err
-	}
-
-	r.port, err = faststrconv.GetUint16(mappedPort.Port())
-	if err != nil {
-		return err
-	}
-
-	return nil
+	return err
 }
 
 // Close terminates the Redis container. It is safe to call even if the
@@ -154,6 +109,8 @@ func NewRedis(t *testing.T, ctx context.Context, settings ...Option) *Bochka[*Re
 			Version:  opts.version,
 			HostPort: opts.port,
 			EnvVars:  opts.extraEnvVars,
+			Cmd:      opts.cmd,
+			Files:    opts.files,
 		},
 	}
 

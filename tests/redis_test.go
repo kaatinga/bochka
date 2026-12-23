@@ -76,3 +76,36 @@ func Test_RedisWithCustomPort(t *testing.T) {
 		t.Errorf("expected value 'ok', got %q", val)
 	}
 }
+
+func Test_RedisWithCmdAndFiles(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	defer cancel()
+
+	const confPath = "/usr/local/etc/redis/redis.conf"
+	helper := bochka.NewRedis(t, ctx,
+		bochka.WithPort(""),
+		bochka.WithCmd("redis-server", confPath),
+		bochka.WithFiles(map[string]string{
+			confPath: "bind 0.0.0.0\nprotected-mode no\ndatabases 3\n",
+		}),
+	)
+	defer func() {
+		if err := helper.Close(); err != nil {
+			t.Errorf("failed to close helper: %v", err)
+		}
+	}()
+	if err := helper.Start(); err != nil {
+		t.Fatalf("failed to start Redis container: %v", err)
+	}
+
+	rdb := redis.NewClient(&redis.Options{Addr: helper.Service().Addr()})
+	defer func() { _ = rdb.Close() }()
+
+	conf, err := rdb.ConfigGet(ctx, "databases").Result()
+	if err != nil {
+		t.Fatalf("redis config get: %v", err)
+	}
+	if conf["databases"] != "3" {
+		t.Errorf("custom config was not applied: databases = %q, want 3", conf["databases"])
+	}
+}

@@ -246,6 +246,8 @@ func TestMultipleServices(t *testing.T) {
 - `WithCustomImage(image, version string)`: Sets a custom Docker image and version for the container.
 - `WithNetwork(network *testcontainers.DockerNetwork)`: Sets a custom Docker network for the container to join.
 - `WithEnvVars(vars map[string]string)`: Adds custom environment variables to the container. Multiple calls to `WithEnvVars` will merge the environment variables.
+- `WithCmd(args ...string)`: Overrides the container command. Defaults: `nats-server -js` for NATS, the image's own command for PostgreSQL and Redis.
+- `WithFiles(files map[string]string)`: Writes files into the container before it starts; keys are absolute container paths, values are file contents. Multiple calls merge entries.
 
 ### Network Management
 - `func NewNetwork(ctx context.Context) (*testcontainers.DockerNetwork, error)`: Creates a new Docker network for container communication.

@@ -2,13 +2,10 @@ package bochka
 
 import (
 	"context"
-	"strings"
 	"testing"
 	"time"
 
 	faststrconv "github.com/kaatinga/strconv"
-	"github.com/moby/moby/api/types/container"
-	"github.com/moby/moby/api/types/network"
 	"github.com/testcontainers/testcontainers-go"
 	"github.com/testcontainers/testcontainers-go/wait"
 )
@@ -31,69 +28,24 @@ type NatsService struct {
 
 // Start starts the NATS container and sets up connection details. Returns error on failure.
 func (n *NatsService) Start(ctx context.Context) error {
-	envVars := n.config.EnvVars
-	if envVars == nil {
-		envVars = make(map[string]string)
-	}
-
-	cmd := n.config.Cmd
-	if len(cmd) == 0 {
-		cmd = []string{"nats-server", "-js"}
-	}
-
-	containerReq := testcontainers.ContainerRequest{
-		Image:        n.config.Image + ":" + n.config.Version,
-		Cmd:          cmd,
-		ExposedPorts: []string{natsExposedPort.String()},
-		Env:          envVars,
-		Files:        containerFiles(n.config.Files),
-		WaitingFor: wait.ForAll(
-			wait.ForLog("Server is ready").WithStartupTimeout(30*time.Second),
-			wait.ForListeningPort(natsExposedPort.String()),
-		),
-		Networks: []string{n.network.Name},
-		NetworkAliases: map[string][]string{
-			n.network.Name: {natsHostAlias},
-		},
-		HostConfigModifier: func(hostConfig *container.HostConfig) {
-			hostConfig.PortBindings = network.PortMap{
-				natsExposedPort: {
-					{
-						HostIP:   AnyIP,
-						HostPort: n.config.HostPort,
-					},
-				},
-			}
-		},
+	config := n.config
+	if len(config.Cmd) == 0 {
+		config.Cmd = []string{"nats-server", "-js"}
 	}
 
 	var err error
-	n.Container, err = testcontainers.GenericContainer(
-		ctx,
-		testcontainers.GenericContainerRequest{
-			ContainerRequest: containerReq,
-			Started:          true,
-		})
-	if err != nil {
-		return err
-	}
+	n.Container, n.host, n.port, err = startContainer(ctx, containerSpec{
+		config:      config,
+		network:     n.network,
+		alias:       natsHostAlias,
+		exposedPort: natsExposedPort,
+		waitFor: wait.ForAll(
+			wait.ForLog("Server is ready").WithStartupTimeout(30*time.Second),
+			wait.ForListeningPort(natsExposedPort.String()),
+		),
+	})
 
-	n.host, err = n.Container.Host(ctx)
-	if err != nil {
-		return err
-	}
-
-	mappedPort, err := n.Container.MappedPort(ctx, natsPort)
-	if err != nil {
-		return err
-	}
-
-	n.port, err = faststrconv.GetUint16(mappedPort.Port())
-	if err != nil {
-		return err
-	}
-
-	return nil
+	return err
 }
 
 // Close terminates the NATS container. It is safe to call even if the
@@ -133,21 +85,6 @@ func (n *NatsService) Addr() string {
 // GetContainer returns the underlying container service
 func (n *NatsService) GetContainer() testcontainers.Container {
 	return n.Container
-}
-
-func containerFiles(files map[string]string) []testcontainers.ContainerFile {
-	if len(files) == 0 {
-		return nil
-	}
-	out := make([]testcontainers.ContainerFile, 0, len(files))
-	for path, content := range files {
-		out = append(out, testcontainers.ContainerFile{
-			Reader:            strings.NewReader(content),
-			ContainerFilePath: path,
-			FileMode:          0o644,
-		})
-	}
-	return out
 }
 
 // NewNats creates a new NATS test helper.

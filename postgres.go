@@ -6,8 +6,6 @@ import (
 	"testing"
 
 	faststrconv "github.com/kaatinga/strconv"
-	"github.com/moby/moby/api/types/container"
-	"github.com/moby/moby/api/types/network"
 	"github.com/testcontainers/testcontainers-go"
 	"github.com/testcontainers/testcontainers-go/wait"
 )
@@ -33,63 +31,29 @@ type PostgresService struct {
 
 // Start starts the PostgreSQL container and sets up connection details. Returns error on failure.
 func (p *PostgresService) Start(ctx context.Context) error {
-	envVars := map[string]string{
+	config := p.config
+	config.EnvVars = map[string]string{
 		"POSTGRES_DB":       postgresDBName,
 		"POSTGRES_USER":     postgresLogin,
 		"POSTGRES_PASSWORD": postgresPassword,
 	}
+	maps.Copy(config.EnvVars, p.config.EnvVars)
 
-	maps.Copy(envVars, p.config.EnvVars)
-
-	containerReq := testcontainers.ContainerRequest{
-		Image:        p.config.Image + ":" + p.config.Version,
-		ExposedPorts: []string{postgresExposedPort.String()},
-		HostConfigModifier: func(hostConfig *container.HostConfig) {
-			// No AutoRemove: it races with Terminate ("removal already in
-			// progress"); the reaper cleans up if the test crashes.
-			hostConfig.PortBindings = network.PortMap{
-				postgresExposedPort: {{HostIP: AnyIP, HostPort: p.config.HostPort}},
-			}
-		},
-		WaitingFor: wait.ForAll(
+	var err error
+	p.Container, p.host, p.port, err = startContainer(ctx, containerSpec{
+		config:      config,
+		network:     p.network,
+		alias:       postgresHostAlias,
+		exposedPort: postgresExposedPort,
+		waitFor: wait.ForAll(
 			// Postgres emits this line twice: once from the temporary server
 			// started by initdb and once from the real one.
 			wait.ForLog("database system is ready to accept connections").WithOccurrence(2),
 			wait.ForListeningPort(postgresExposedPort.String()),
 		),
-		Env:      envVars,
-		Networks: []string{p.network.Name},
-		NetworkAliases: map[string][]string{
-			p.network.Name: {postgresHostAlias},
-		},
-	}
+	})
 
-	var err error
-	p.Container, err = testcontainers.GenericContainer(
-		ctx,
-		testcontainers.GenericContainerRequest{
-			ContainerRequest: containerReq,
-			Started:          true,
-		})
-	if err != nil {
-		return err
-	}
-
-	p.host, err = p.Container.Host(ctx)
-	if err != nil {
-		return err
-	}
-
-	mappedPort, err := p.Container.MappedPort(ctx, postgresPort)
-	if err != nil {
-		return err
-	}
-	p.port, err = faststrconv.GetUint16(mappedPort.Port())
-	if err != nil {
-		return err
-	}
-
-	return nil
+	return err
 }
 
 // Close terminates the PostgreSQL container. It is safe to call even if the
@@ -175,6 +139,8 @@ func NewPostgres(t *testing.T, ctx context.Context, settings ...Option) *Bochka[
 			Version:  opts.version,
 			HostPort: opts.port,
 			EnvVars:  opts.extraEnvVars,
+			Cmd:      opts.cmd,
+			Files:    opts.files,
 		},
 	}
 

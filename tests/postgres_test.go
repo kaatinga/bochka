@@ -62,3 +62,46 @@ func Test_PostgreDatabase(t *testing.T) {
 		run(t, bochka.WithPort("5555"))
 	})
 }
+
+func Test_PostgresWithCmdAndFiles(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	defer cancel()
+
+	helper := bochka.NewPostgres(t, ctx,
+		bochka.WithPort(""),
+		bochka.WithCmd("postgres", "-c", "max_connections=42"),
+		bochka.WithFiles(map[string]string{
+			"/docker-entrypoint-initdb.d/init.sql": "CREATE TABLE seeded (id INT); INSERT INTO seeded VALUES (7);",
+		}),
+	)
+	defer func() {
+		if err := helper.Close(); err != nil {
+			t.Errorf("failed to close helper: %v", err)
+		}
+	}()
+	if err := helper.Start(); err != nil {
+		t.Fatalf("failed to start container: %v", err)
+	}
+
+	conn, err := pgx.Connect(ctx, helper.Service().DSN())
+	if err != nil {
+		t.Fatalf("failed to connect to postgres: %v", err)
+	}
+	defer func() { _ = conn.Close(ctx) }()
+
+	var maxConnections string
+	if err := conn.QueryRow(ctx, "SHOW max_connections").Scan(&maxConnections); err != nil {
+		t.Fatalf("failed to query max_connections: %v", err)
+	}
+	if maxConnections != "42" {
+		t.Errorf("WithCmd was not applied: max_connections = %s, want 42", maxConnections)
+	}
+
+	var id int
+	if err := conn.QueryRow(ctx, "SELECT id FROM seeded").Scan(&id); err != nil {
+		t.Fatalf("WithFiles was not applied: %v", err)
+	}
+	if id != 7 {
+		t.Errorf("seeded id = %d, want 7", id)
+	}
+}
