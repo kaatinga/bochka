@@ -108,7 +108,7 @@ func (p *PostgresService) DSN() string {
 }
 
 // NewPostgres creates a new PostgreSQL test helper.
-func NewPostgres(t *testing.T, ctx context.Context, settings ...Option) *Bochka[*PostgresService] {
+func NewPostgres(t testing.TB, ctx context.Context, settings ...Option) *Bochka[*PostgresService] {
 	opts := options{
 		// default settings
 		image:   "postgres",

@@ -79,7 +79,7 @@ func (r *RedisService) Addr() string {
 }
 
 // NewRedis creates a new Redis test helper.
-func NewRedis(t *testing.T, ctx context.Context, settings ...Option) *Bochka[*RedisService] {
+func NewRedis(t testing.TB, ctx context.Context, settings ...Option) *Bochka[*RedisService] {
 	opts := options{
 		image:   "redis",
 		version: "7-alpine",

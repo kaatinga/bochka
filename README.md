@@ -204,14 +204,14 @@ func TestMultipleServices(t *testing.T) {
 ## API
 
 ### Generic Container Management
-- `func NewPostgres(t *testing.T, ctx context.Context, opts ...Option) *Bochka[*PostgresService]`: Creates a new PostgreSQL test helper.
-- `func NewRedis(t *testing.T, ctx context.Context, opts ...Option) *Bochka[*RedisService]`: Creates a new Redis test helper.
-- `func NewNats(t *testing.T, ctx context.Context, opts ...Option) *Bochka[*NatsService]`: Creates a new NATS test helper.
+- `func NewPostgres(t testing.TB, ctx context.Context, opts ...Option) *Bochka[*PostgresService]`: Creates a new PostgreSQL test helper.
+- `func NewRedis(t testing.TB, ctx context.Context, opts ...Option) *Bochka[*RedisService]`: Creates a new Redis test helper.
+- `func NewNats(t testing.TB, ctx context.Context, opts ...Option) *Bochka[*NatsService]`: Creates a new NATS test helper.
 - `func (b *Bochka[T]) Start() error`: Starts the container.
 - `func (b *Bochka[T]) Close() error`: Stops and removes the container, and removes the Docker network if it was created by the helper. Called automatically via `t.Cleanup`; call it yourself only to release resources earlier. Safe to call more than once.
 - `func (b *Bochka[T]) NetworkName() string`: Returns the name of the Docker network used by the container.
 - `func (b *Bochka[T]) Service() T`: Returns the underlying container service.
-- `func (b *Bochka[T]) PrintLogs()`: Prints the container logs to the test output.
+- `func (b *Bochka[T]) PrintLogs()`: Prints the container logs to the test output. Works even if the context passed to the constructor has expired.
 
 If you create a network with `NewNetwork` and share it via `WithNetwork`, remove it with a `t.Cleanup` registered *before* creating the helpers. Cleanups run last-in, first-out and after all `defer`s, so a deferred `network.Remove` would run while the containers are still attached and fail.
 
@@ -264,7 +264,7 @@ type ContainerService interface {
 
 3. Add constructor and starter functions following the pattern:
 ```go
-func NewYourService(t *testing.T, ctx context.Context, settings ...option) *Bochka[*YourService]
+func NewYourService(t testing.TB, ctx context.Context, settings ...option) *Bochka[*YourService]
 ```
 
 4. Add service-specific helper functions as needed.

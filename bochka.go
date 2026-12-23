@@ -5,6 +5,7 @@ import (
 	"io"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/testcontainers/testcontainers-go"
 )
@@ -27,10 +28,14 @@ type ContainerConfig struct {
 	HostPort string
 }
 
+// housekeepingTimeout bounds Docker calls that must work after the context
+// passed to the constructor has expired.
+const housekeepingTimeout = 30 * time.Second
+
 // Bochka is a generic test helper for managing container lifecycles.
 type Bochka[T ContainerService] struct {
-	Context      context.Context
-	t            *testing.T
+	Context      context.Context // used by Start only; logs and cleanup must outlive it
+	t            testing.TB
 	network      *testcontainers.DockerNetwork
 	networkOwned bool // true if the network was created by the helper and must be removed on Close
 	service      T
@@ -40,7 +45,7 @@ type Bochka[T ContainerService] struct {
 // newBochka builds a helper around the service returned by newService, creating
 // a network unless one was supplied, and registers its cleanup with t.
 func newBochka[T ContainerService](
-	t *testing.T,
+	t testing.TB,
 	ctx context.Context,
 	opts options,
 	newService func(*testcontainers.DockerNetwork, ContainerConfig) T,
@@ -103,7 +108,10 @@ func (b *Bochka[T]) Close() error {
 
 	err := b.service.Close()
 	if b.networkOwned && b.network != nil {
-		rmErr := b.network.Remove(context.Background())
+		ctx, cancel := context.WithTimeout(context.Background(), housekeepingTimeout)
+		defer cancel()
+
+		rmErr := b.network.Remove(ctx)
 		if rmErr == nil {
 			b.networkOwned = false // nothing left to remove on the next call
 		} else if err == nil {
@@ -122,7 +130,18 @@ func (b *Bochka[T]) Start() error {
 // PrintLogs writes the container logs to the test output. Failures to fetch
 // the logs are logged but do not fail the test.
 func (b *Bochka[T]) PrintLogs() {
-	logReader, err := b.Service().GetContainer().Logs(b.Context)
+	ctr := b.service.GetContainer()
+	if ctr == nil {
+		b.t.Logf("no %s container logs: the container was not created", b.service.HostAlias())
+		return
+	}
+
+	// Logs are most useful after a failed start, when b.Context has often
+	// expired already.
+	ctx, cancel := context.WithTimeout(context.Background(), housekeepingTimeout)
+	defer cancel()
+
+	logReader, err := ctr.Logs(ctx)
 	if err != nil {
 		b.t.Logf("failed to get %s container logs: %v", b.service.HostAlias(), err)
 		return

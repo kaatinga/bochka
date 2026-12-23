@@ -85,7 +85,7 @@ func (n *NatsService) GetContainer() testcontainers.Container {
 }
 
 // NewNats creates a new NATS test helper.
-func NewNats(t *testing.T, ctx context.Context, settings ...Option) *Bochka[*NatsService] {
+func NewNats(t testing.TB, ctx context.Context, settings ...Option) *Bochka[*NatsService] {
 	opts := options{
 		// default settings
 		image:   "docker.io/library/nats",
