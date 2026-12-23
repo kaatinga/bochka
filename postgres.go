@@ -113,7 +113,6 @@ func NewPostgres(t *testing.T, ctx context.Context, settings ...Option) *Bochka[
 		// default settings
 		image:   "postgres",
 		version: "17.5",
-		port:    "5433",
 	}
 
 	opts.applyOptions(settings)

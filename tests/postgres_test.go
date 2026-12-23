@@ -2,6 +2,7 @@ package bochka_test
 
 import (
 	"context"
+	"strconv"
 	"testing"
 	"time"
 
@@ -11,7 +12,7 @@ import (
 )
 
 func Test_PostgreDatabase(t *testing.T) {
-	run := func(t *testing.T, opts ...bochka.Option) {
+	run := func(t *testing.T, wantPort uint16, opts ...bochka.Option) {
 		ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 		defer cancel()
 
@@ -25,6 +26,9 @@ func Test_PostgreDatabase(t *testing.T) {
 			}
 		})
 		t.Logf("Started container on port %d", helper.Service().Port())
+		if wantPort != 0 && helper.Service().Port() != wantPort {
+			t.Errorf("Port() = %d, want %d", helper.Service().Port(), wantPort)
+		}
 
 		conn, err := pgx.Connect(ctx, helper.Service().DSN())
 		if err != nil {
@@ -55,11 +59,12 @@ func Test_PostgreDatabase(t *testing.T) {
 	}
 
 	t.Run("default port", func(t *testing.T) {
-		run(t)
+		run(t, 0)
 	})
 
 	t.Run("custom port", func(t *testing.T) {
-		run(t, bochka.WithPort("5555"))
+		port := freePort(t)
+		run(t, port, bochka.WithPort(strconv.Itoa(int(port))))
 	})
 }
 
@@ -68,7 +73,6 @@ func Test_PostgresWithCmdAndFiles(t *testing.T) {
 	defer cancel()
 
 	helper := bochka.NewPostgres(t, ctx,
-		bochka.WithPort(""),
 		bochka.WithCmd("postgres", "-c", "max_connections=42"),
 		bochka.WithFiles(map[string]string{
 			"/docker-entrypoint-initdb.d/init.sql": "CREATE TABLE seeded (id INT); INSERT INTO seeded VALUES (7);",

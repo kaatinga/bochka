@@ -90,8 +90,6 @@ func NewNats(t *testing.T, ctx context.Context, settings ...Option) *Bochka[*Nat
 		// default settings
 		image:   "docker.io/library/nats",
 		version: "2-alpine",
-		// not the standard 4222 to avoid clashing with a locally running NATS
-		port: "14222",
 	}
 
 	opts.applyOptions(settings)

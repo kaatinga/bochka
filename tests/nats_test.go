@@ -16,7 +16,7 @@ func Test_NatsService(t *testing.T) {
 	defer cancel()
 
 	// Start NATS container
-	helper := bochka.NewNats(t, ctx, bochka.WithPort("4222"))
+	helper := bochka.NewNats(t, ctx)
 	if err := helper.Start(); err != nil {
 		t.Fatalf("failed to start NATS container: %v", err)
 	}
@@ -64,7 +64,6 @@ func TestNatsWithCustomEnvVars(t *testing.T) {
 
 	// Start NATS container with custom environment variables
 	helper := bochka.NewNats(t, ctx,
-		bochka.WithPort("4223"),
 		bochka.WithEnvVars(map[string]string{"NATS_SERVER_NAME": "test-server"}),
 		bochka.WithEnvVars(map[string]string{"NATS_CLUSTER_NAME": "test-cluster"}),
 	)
@@ -90,7 +89,6 @@ port: 4222
 server_name: bochka-config-test
 `
 	helper := bochka.NewNats(t, ctx,
-		bochka.WithPort(""),
 		bochka.WithCmd("nats-server", "-c", "/etc/nats/nats.conf"),
 		bochka.WithFiles(map[string]string{
 			"/etc/nats/nats.conf": conf,

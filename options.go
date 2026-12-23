@@ -13,7 +13,7 @@ type options struct {
 	cmd          []string
 	image        string
 	version      string
-	port         string // Host port for container
+	port         string // host port; empty means a random free one
 }
 
 // Option configures a container helper created by NewPostgres, NewRedis or NewNats.
@@ -43,8 +43,9 @@ func WithNetwork(network *testcontainers.DockerNetwork) Option {
 }
 
 // WithPort sets the host port for the container port binding.
-// An empty string lets Docker pick a random free port; the actual port is
-// available via the service's Port() method after Start.
+// By default, or when port is empty, Docker picks a random free port, so that
+// tests running in parallel do not collide. The actual port is available via
+// the service's Port() method after Start.
 func WithPort(port string) Option {
 	return func(opt *options) {
 		opt.port = port

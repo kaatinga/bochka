@@ -83,7 +83,6 @@ func NewRedis(t *testing.T, ctx context.Context, settings ...Option) *Bochka[*Re
 	opts := options{
 		image:   "redis",
 		version: "7-alpine",
-		port:    "6380",
 	}
 
 	opts.applyOptions(settings)

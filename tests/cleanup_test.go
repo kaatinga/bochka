@@ -52,7 +52,7 @@ func Test_CleanupWithoutClose(t *testing.T) {
 				ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 				defer cancel()
 
-				helper = bochka.NewRedis(t, ctx, append(tt.opts, bochka.WithPort(""))...)
+				helper = bochka.NewRedis(t, ctx, tt.opts...)
 				if err := helper.Start(); (err != nil) != tt.wantErr {
 					t.Fatalf("Start() error = %v, wantErr %v", err, tt.wantErr)
 				}
@@ -68,7 +68,7 @@ func Test_CloseIsIdempotent(t *testing.T) {
 	defer cancel()
 
 	neverStarted := bochka.NewRedis(t, ctx)
-	started := bochka.NewRedis(t, ctx, bochka.WithPort(""))
+	started := bochka.NewRedis(t, ctx)
 	if err := started.Start(); err != nil {
 		t.Fatalf("failed to start Redis container: %v", err)
 	}

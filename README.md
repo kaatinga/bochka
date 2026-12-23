@@ -14,7 +14,7 @@
 - **Ephemeral Service Instances**: Quickly set up service containers (e.g., PostgreSQL, NATS, Redis, etc.) that last only for the duration of your tests.
 - **Generic Architecture**: Extensible design using Go generics and interfaces for easy addition of new services.
 - **Version & Image Control**: Easily specify the desired version and image of any service.
-- **Custom Port Support**: Run multiple containers in parallel or avoid port conflicts by specifying the host port.
+- **No Port Conflicts**: Containers get a random free host port by default, so tests can run in parallel; a fixed port can still be requested.
 - **Environment Variables**: Configure services with custom environment variables.
 - **Shared Networks**: Run multiple services on the same Docker network for inter-service communication.
 - **Seamless Docker Integration**: No need for complex Docker setups—`bochka` handles it for you.
@@ -77,7 +77,6 @@ func TestPostgresContainer(t *testing.T) {
 	defer cancel()
 
 	helper := bochka.NewPostgres(t, ctx, 
-		bochka.WithPort("5555"), 
 		bochka.WithCustomImage("postgres", "17.5"),
 		bochka.WithEnvVars(map[string]string{"POSTGRES_INITDB_ARGS": "--encoding=UTF8"}),
 	)
@@ -115,7 +114,6 @@ func TestNatsContainer(t *testing.T) {
 	defer cancel()
 
 	helper := bochka.NewNats(t, ctx,
-		bochka.WithPort("4222"),
 		bochka.WithCustomImage("docker.io/library/nats", "2-alpine"),
 		bochka.WithEnvVars(map[string]string{"NATS_SERVER_NAME": "test-server"}),
 	)
@@ -152,7 +150,7 @@ func TestRedisContainer(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 
-	helper := bochka.NewRedis(t, ctx, bochka.WithPort("6390"))
+	helper := bochka.NewRedis(t, ctx)
 	if err := helper.Start(); err != nil {
 		t.Fatalf("failed to start Redis container: %v", err)
 	}
@@ -183,13 +181,11 @@ func TestMultipleServices(t *testing.T) {
 	// Create PostgreSQL container
 	postgres := bochka.NewPostgres(t, ctx,
 		bochka.WithNetwork(network),
-		bochka.WithPort("5433"),
 	)
 
 	// Create NATS container on the same network
 	nats := bochka.NewNats(t, ctx,
 		bochka.WithNetwork(network),
-		bochka.WithPort("4222"),
 	)
 
 	// Start both containers
@@ -240,7 +236,7 @@ If you create a network with `NewNetwork` and share it via `WithNetwork`, remove
 - `func (n *NatsService) HostAlias() string`: Returns the network alias.
 
 ### Options
-- `WithPort(port string)`: Sets the host port for the container port binding. An empty string lets Docker pick a random free port; read it back via `Service().Port()`. Defaults: PostgreSQL `5433`, Redis `6380`, NATS `14222`.
+- `WithPort(port string)`: Sets the host port for the container port binding. By default (or with an empty string) Docker picks a random free port; read it back via `Service().Port()` after `Start()`.
 - `WithCustomImage(image, version string)`: Sets a custom Docker image and version for the container.
 - `WithNetwork(network *testcontainers.DockerNetwork)`: Sets a custom Docker network for the container to join.
 - `WithEnvVars(vars map[string]string)`: Adds custom environment variables to the container. Multiple calls to `WithEnvVars` will merge the environment variables.
@@ -287,7 +283,7 @@ Error: failed to start container: context deadline exceeded
 ```
 Error: failed to start container: port already allocated
 ```
-**Solution**: Use `WithPort()` to specify a different port or ensure no other containers are using the same port.
+**Solution**: This only happens with an explicit `WithPort()`. Drop it to get a random free port, or make sure nothing else is using the port you chose.
 
 **Image not found**
 ```

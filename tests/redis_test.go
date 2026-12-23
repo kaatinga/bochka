@@ -3,6 +3,7 @@ package bochka_test
 import (
 	"context"
 	"fmt"
+	"strconv"
 	"testing"
 	"time"
 
@@ -52,7 +53,8 @@ func Test_RedisWithCustomPort(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
 
-	helper := bochka.NewRedis(t, ctx, bochka.WithPort("6390"))
+	port := freePort(t)
+	helper := bochka.NewRedis(t, ctx, bochka.WithPort(strconv.Itoa(int(port))))
 	if err := helper.Start(); err != nil {
 		t.Fatalf("failed to start Redis container: %v", err)
 	}
@@ -67,6 +69,9 @@ func Test_RedisWithCustomPort(t *testing.T) {
 
 	if err := rdb.Set(ctx, "bochka-key", "ok", 0).Err(); err != nil {
 		t.Fatalf("redis set: %v", err)
+	}
+	if got := helper.Service().Port(); got != port {
+		t.Errorf("Port() = %d, want %d", got, port)
 	}
 	val, err := rdb.Get(ctx, "bochka-key").Result()
 	if err != nil {
@@ -83,7 +88,6 @@ func Test_RedisWithCmdAndFiles(t *testing.T) {
 
 	const confPath = "/usr/local/etc/redis/redis.conf"
 	helper := bochka.NewRedis(t, ctx,
-		bochka.WithPort(""),
 		bochka.WithCmd("redis-server", confPath),
 		bochka.WithFiles(map[string]string{
 			confPath: "bind 0.0.0.0\nprotected-mode no\ndatabases 3\n",
