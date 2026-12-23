@@ -44,13 +44,13 @@ func TestQuickStart(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 
-	// Create and start a PostgreSQL container
+	// Create and start a PostgreSQL container. The container and its network are
+	// removed automatically when the test ends, even if Start fails.
 	helper := bochka.NewPostgres(t, ctx)
 	err := helper.Start()
 	if err != nil {
 		t.Fatalf("failed to start container: %v", err)
 	}
-	defer helper.Close()
 
 	// Container is ready! Use helper.Service().Host() and helper.Service().Port() to connect
 	t.Logf("PostgreSQL running on %s:%d", helper.Service().Host(), helper.Service().Port())
@@ -85,7 +85,6 @@ func TestPostgresContainer(t *testing.T) {
 	if err != nil {
 		t.Fatalf("failed to start container: %v", err)
 	}
-	defer helper.Close()
 
 	conn, err := pgx.Connect(ctx, helper.Service().DSN())
 	if err != nil {
@@ -124,7 +123,6 @@ func TestNatsContainer(t *testing.T) {
 	if err != nil {
 		t.Fatalf("failed to start NATS container: %v", err)
 	}
-	defer helper.Close()
 
 	// Connect to NATS
 	nc, err := nats.Connect(fmt.Sprintf("nats://%s:%d", helper.Service().Host(), helper.Service().Port()))
@@ -158,7 +156,6 @@ func TestRedisContainer(t *testing.T) {
 	if err := helper.Start(); err != nil {
 		t.Fatalf("failed to start Redis container: %v", err)
 	}
-	defer helper.Close()
 
 	rdb := redis.NewClient(&redis.Options{Addr: helper.Service().Addr()})
 	defer rdb.Close()
@@ -180,7 +177,8 @@ func TestMultipleServices(t *testing.T) {
 	if err != nil {
 		t.Fatalf("failed to create network: %v", err)
 	}
-	defer network.Remove(ctx)
+	// Registered before the helpers, so it runs after their cleanup
+	t.Cleanup(func() { _ = network.Remove(context.Background()) })
 
 	// Create PostgreSQL container
 	postgres := bochka.NewPostgres(t, ctx,
@@ -198,12 +196,10 @@ func TestMultipleServices(t *testing.T) {
 	if err := postgres.Start(); err != nil {
 		t.Fatalf("failed to start postgres: %v", err)
 	}
-	defer postgres.Close()
 
 	if err := nats.Start(); err != nil {
 		t.Fatalf("failed to start nats: %v", err)
 	}
-	defer nats.Close()
 
 	// Both containers can communicate via the shared network
 }
@@ -216,10 +212,12 @@ func TestMultipleServices(t *testing.T) {
 - `func NewRedis(t *testing.T, ctx context.Context, opts ...Option) *Bochka[*RedisService]`: Creates a new Redis test helper.
 - `func NewNats(t *testing.T, ctx context.Context, opts ...Option) *Bochka[*NatsService]`: Creates a new NATS test helper.
 - `func (b *Bochka[T]) Start() error`: Starts the container.
-- `func (b *Bochka[T]) Close() error`: Stops and removes the container, and removes the Docker network if it was created by the helper.
+- `func (b *Bochka[T]) Close() error`: Stops and removes the container, and removes the Docker network if it was created by the helper. Called automatically via `t.Cleanup`; call it yourself only to release resources earlier. Safe to call more than once.
 - `func (b *Bochka[T]) NetworkName() string`: Returns the name of the Docker network used by the container.
 - `func (b *Bochka[T]) Service() T`: Returns the underlying container service.
 - `func (b *Bochka[T]) PrintLogs()`: Prints the container logs to the test output.
+
+If you create a network with `NewNetwork` and share it via `WithNetwork`, remove it with a `t.Cleanup` registered *before* creating the helpers. Cleanups run last-in, first-out and after all `defer`s, so a deferred `network.Remove` would run while the containers are still attached and fail.
 
 ### PostgreSQL API
 - `func (p *PostgresService) Host() string`: Returns the host address.

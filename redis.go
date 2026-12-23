@@ -43,12 +43,9 @@ func (r *RedisService) Start(ctx context.Context) error {
 }
 
 // Close terminates the Redis container. It is safe to call even if the
-// container was never started.
+// container was never started or is already gone.
 func (r *RedisService) Close() error {
-	if r.Container == nil {
-		return nil
-	}
-	return r.Container.Terminate(context.Background())
+	return testcontainers.TerminateContainer(r.Container)
 }
 
 // NetworkName returns the name of the Docker network used by the container.
@@ -91,36 +88,7 @@ func NewRedis(t *testing.T, ctx context.Context, settings ...Option) *Bochka[*Re
 
 	opts.applyOptions(settings)
 
-	net := opts.network
-	networkOwned := false
-	if net == nil {
-		var err error
-		net, err = NewNetwork(ctx)
-		if err != nil {
-			t.Fatalf("failed to create network: %v", err)
-		}
-		networkOwned = true
-	}
-
-	service := &RedisService{
-		network: net,
-		config: ContainerConfig{
-			Image:    opts.image,
-			Version:  opts.version,
-			HostPort: opts.port,
-			EnvVars:  opts.extraEnvVars,
-			Cmd:      opts.cmd,
-			Files:    opts.files,
-		},
-	}
-
-	b := &Bochka[*RedisService]{
-		t:            t,
-		Context:      ctx,
-		network:      net,
-		networkOwned: networkOwned,
-		service:      service,
-	}
-
-	return b
+	return newBochka(t, ctx, opts, func(network *testcontainers.DockerNetwork, config ContainerConfig) *RedisService {
+		return &RedisService{network: network, config: config}
+	})
 }

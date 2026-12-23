@@ -3,6 +3,7 @@ package bochka
 import (
 	"context"
 	"io"
+	"sync"
 	"testing"
 
 	"github.com/testcontainers/testcontainers-go"
@@ -33,6 +34,52 @@ type Bochka[T ContainerService] struct {
 	network      *testcontainers.DockerNetwork
 	networkOwned bool // true if the network was created by the helper and must be removed on Close
 	service      T
+	closeMu      sync.Mutex
+}
+
+// newBochka builds a helper around the service returned by newService, creating
+// a network unless one was supplied, and registers its cleanup with t.
+func newBochka[T ContainerService](
+	t *testing.T,
+	ctx context.Context,
+	opts options,
+	newService func(*testcontainers.DockerNetwork, ContainerConfig) T,
+) *Bochka[T] {
+	t.Helper()
+
+	network := opts.network
+	networkOwned := false
+	if network == nil {
+		var err error
+		network, err = NewNetwork(ctx)
+		if err != nil {
+			t.Fatalf("failed to create network: %v", err)
+		}
+		networkOwned = true
+	}
+
+	b := &Bochka[T]{
+		t:            t,
+		Context:      ctx,
+		network:      network,
+		networkOwned: networkOwned,
+		service: newService(network, ContainerConfig{
+			Image:    opts.image,
+			Version:  opts.version,
+			HostPort: opts.port,
+			EnvVars:  opts.extraEnvVars,
+			Cmd:      opts.cmd,
+			Files:    opts.files,
+		}),
+	}
+
+	t.Cleanup(func() {
+		if err := b.Close(); err != nil {
+			t.Logf("failed to clean up %s container: %v", b.service.HostAlias(), err)
+		}
+	})
+
+	return b
 }
 
 // NetworkName returns the name of the Docker network used by the container.
@@ -47,16 +94,27 @@ func (b *Bochka[T]) Service() T {
 
 // Close terminates the container and removes the Docker network if it was
 // created by the helper rather than supplied via WithNetwork.
+//
+// The constructors register Close with t.Cleanup, so calling it is only needed
+// to release the resources earlier. It is safe to call more than once.
 func (b *Bochka[T]) Close() error {
+	b.closeMu.Lock()
+	defer b.closeMu.Unlock()
+
 	err := b.service.Close()
 	if b.networkOwned && b.network != nil {
-		if rmErr := b.network.Remove(context.Background()); rmErr != nil && err == nil {
+		rmErr := b.network.Remove(context.Background())
+		if rmErr == nil {
+			b.networkOwned = false // nothing left to remove on the next call
+		} else if err == nil {
 			err = rmErr
 		}
 	}
 	return err
 }
 
+// Start starts the container. Whatever a failed start leaves behind is removed
+// by the cleanup registered in the constructor.
 func (b *Bochka[T]) Start() error {
 	return b.Service().Start(b.Context)
 }

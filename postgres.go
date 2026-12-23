@@ -57,12 +57,9 @@ func (p *PostgresService) Start(ctx context.Context) error {
 }
 
 // Close terminates the PostgreSQL container. It is safe to call even if the
-// container was never started.
+// container was never started or is already gone.
 func (p *PostgresService) Close() error {
-	if p.Container == nil {
-		return nil
-	}
-	return p.Container.Terminate(context.Background())
+	return testcontainers.TerminateContainer(p.Container)
 }
 
 // NetworkName returns the name of the Docker network used by the container.
@@ -121,36 +118,7 @@ func NewPostgres(t *testing.T, ctx context.Context, settings ...Option) *Bochka[
 
 	opts.applyOptions(settings)
 
-	network := opts.network
-	networkOwned := false
-	if network == nil {
-		var err error
-		network, err = NewNetwork(ctx)
-		if err != nil {
-			t.Fatalf("failed to create network: %v", err)
-		}
-		networkOwned = true
-	}
-
-	service := &PostgresService{
-		network: network,
-		config: ContainerConfig{
-			Image:    opts.image,
-			Version:  opts.version,
-			HostPort: opts.port,
-			EnvVars:  opts.extraEnvVars,
-			Cmd:      opts.cmd,
-			Files:    opts.files,
-		},
-	}
-
-	bochka := &Bochka[*PostgresService]{
-		t:            t,
-		Context:      ctx,
-		network:      network,
-		networkOwned: networkOwned,
-		service:      service,
-	}
-
-	return bochka
+	return newBochka(t, ctx, opts, func(network *testcontainers.DockerNetwork, config ContainerConfig) *PostgresService {
+		return &PostgresService{network: network, config: config}
+	})
 }
